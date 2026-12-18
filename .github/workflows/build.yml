@@ -2,13 +2,20 @@ name: Build Geode Mod
 
 on:
   push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+    branches: [ "**" ]
   workflow_dispatch:
 
 jobs:
   build:
-    uses: geode-sdk/build-geode-mod/.github/workflows/build.yml@main
-    with:
-      platforms: windows
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the mod
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows-Build
+          path: ${{ steps.build.outputs.build-output }}
+
