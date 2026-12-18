@@ -1,6 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorUI.hpp>
 #include <Geode/ui/Popup.hpp>
+#include <Geode/utils/base64.hpp>
 #include <cmath>
 #include <random>
 #include <string>
@@ -60,9 +61,41 @@ protected:
         std::size_t h = std::hash<std::string>{}(songFile) + static_cast<std::size_t>(songLenMs);
         return 110 + static_cast<int>(h % 66);
     }
+
+    std::string generateHumanLevelName(std::mt19937& rng) {
+        std::vector<std::string> prefixes = {
+            "Neon", "Solar", "Cyber", "Astral", "Velvet", "Crimson", "Lunar",
+            "Hyper", "Phantom", "Electric", "Midnight", "Crystal", "Sonic",
+            "Cobalt", "Aether", "Silent", "Golden", "Vortex", "Apex", "Nova"
+        };
+        std::vector<std::string> suffixes = {
+            "Horizon", "Overdrive", "Pulse", "Mirage", "Odyssey", "Echoes",
+            "Rift", "Catalyst", "Genesis", "Abyss", "Circuit", "Skyline",
+            "Zenith", "Tempest", "Drifter", "Core", "Syndrome", "Realm"
+        };
+        if (m_difficulty == 14) return "Silent " + suffixes[rng() % suffixes.size()] + " Infinity";
+        if (m_difficulty == 13) return prefixes[rng() % prefixes.size()] + " Circles";
+        return prefixes[rng() % prefixes.size()] + " " + suffixes[rng() % suffixes.size()];
+    }
+
+    std::string generateHumanDescription(const std::string& levelName, std::mt19937& rng) {
+        std::vector<std::string> templates = {
+            "Synced to {} BPM! Built with fast transitions, orbs, and portals. GLHF!",
+            "Welcome to {}! Watch out for the duals and gravity flips on the drop.",
+            "Full beat-synced {} layout featuring all 8 gamemodes. Enjoy the flow!",
+            "Took a lot of tuning to sync every click to {} BPM. Good luck!",
+            "High-energy gameplay through {} with speed changes and tight timings!"
+        };
+        std::string chosen = templates[rng() % templates.size()];
+        if (chosen.find("BPM") != std::string::npos) {
+            return fmt::format(fmt::runtime(chosen), m_bpm);
+        }
+        return fmt::format(fmt::runtime(chosen), levelName);
+    }
+
     bool init() override {
         if (!Popup::init(390.f, 265.f)) return false;
-        this->setTitle("AI Beat-Synced Level Generator");
+        this->setTitle("AI Gameplay & Layout Generator");
 
         m_bpm = detectSongBPM();
 
@@ -155,7 +188,7 @@ protected:
         speedBtn->setPosition({305.f, 75.f});
         m_buttonMenu->addChild(speedBtn);
 
-        auto genSpr = ButtonSprite::create("Generate Full Level!", "goldFont.fnt", "GJ_button_01.png", 0.8f);
+        auto genSpr = ButtonSprite::create("Build Gameplay!", "goldFont.fnt", "GJ_button_01.png", 0.85f);
         auto genBtn = CCMenuItemSpriteExtra::create(
             genSpr, this, menu_selector(GeneratorPopup::onGenerate)
         );
@@ -207,56 +240,46 @@ protected:
         levelStr += fmt::format("1,{},2,{},3,{},6,{};", id, x, y, rot);
     }
 
-    void addBeatTriggers(std::string& levelStr, float x, int beatNum, std::mt19937& rng) {
-        int r = 40 + (rng() % 215);
-        int g = 40 + (rng() % 215);
-        int b = 40 + (rng() % 215);
-
-        levelStr += fmt::format("1,899,2,{},3,330,7,{},8,{},9,{},10,0.25,23,1000;", x, r, g, b);
-        levelStr += fmt::format("1,1006,2,{},3,360,7,255,8,255,9,255,46,0.1,47,0.2,51,1001;", x);
-
-        if (beatNum % 4 == 0) {
-            levelStr += fmt::format("1,1520,2,{},3,390,75,1.5,84,0.15,10,0.2;", x);
-            levelStr += fmt::format("1,901,2,{},3,420,28,0,29,30,10,0.3,51,1;", x);
-            levelStr += fmt::format("1,1346,2,{},3,450,68,90,10,0.4,51,2;", x);
-            levelStr += fmt::format("1,1007,2,{},3,480,35,0.85,10,0.2,51,3;", x);
-        }
-    }
     void onGenerate(CCObject*) {
         auto editor = LevelEditorLayer::get();
         auto ui = EditorUI::get();
         if (!editor || !ui) return;
 
         std::string songFile = editor->m_level->getAudioFileName();
-        std::string cleanSongName = songFile;
-        auto slashPos = cleanSongName.find_last_of("/\\");
-        if (slashPos != std::string::npos) cleanSongName = cleanSongName.substr(slashPos + 1);
-        auto dotPos = cleanSongName.find_last_of('.');
-        if (dotPos != std::string::npos) cleanSongName = cleanSongName.substr(0, dotPos);
-        if (cleanSongName.empty()) cleanSongName = "Custom Track";
-
-        editor->m_level->m_levelName = fmt::format("{} {}BPM", cleanSongName, m_bpm);
-
-        if (editor->m_levelSettings) {
-            editor->m_levelSettings->m_startMode = 0;
-            editor->m_levelSettings->m_startSpeed = static_cast<Speed>(m_speedIndex);
-        }
-
-        float speedUnitsPerSec[] = {251.16f, 311.58f, 387.42f, 468.0f, 576.0f};
-        float secPerBeat = 60.0f / static_cast<float>(m_bpm);
-        float unitsPerBeat = secPerBeat * speedUnitsPerSec[m_speedIndex];
-
         std::size_t songSeed = std::hash<std::string>{}(songFile) + m_bpm;
         std::mt19937 rng(static_cast<unsigned int>(songSeed + std::rand()));
 
+        // 1. HUMAN-LIKE LEVEL NAME, BASE64 DESCRIPTION, AND STARTING SETTINGS
+        std::string newName = generateHumanLevelName(rng);
+        std::string rawDesc = generateHumanDescription(newName, rng);
+        editor->m_level->m_levelName = newName;
+        editor->m_level->m_levelDesc = geode::utils::base64::encode(rawDesc);
+
+        int startGamemode = rng() % 8;
+        if (m_difficulty == 13) startGamemode = 4; // Wave Spam starts as Wave
+
+        if (editor->m_levelSettings) {
+            editor->m_levelSettings->m_startMode = startGamemode;
+            editor->m_levelSettings->m_startSpeed = static_cast<Speed>(m_speedIndex);
+            editor->m_levelSettings->m_startMini = (m_difficulty >= 9 && (rng() % 3 == 0));
+            editor->m_levelSettings->m_startDual = false;
+        }
+
+        // 2. BEAT SPACING CALCULATION
+        float speedUnitsPerSec[] = {251.16f, 311.58f, 387.42f, 468.0f, 576.0f};
+        float unitsPerBeat = (60.0f / static_cast<float>(m_bpm)) * speedUnitsPerSec[m_speedIndex];
+
         int speedPortals[] = {200, 201, 202, 203, 1334};
+        int modePortals[] = {12, 13, 47, 111, 660, 745, 1331, 1933};
+        int allOrbs[] = {36, 141, 84, 1022, 1333, 1704, 1751}; // Yellow, Pink, Blue, Green, Red, Black, Dash
+        int allPads[] = {35, 140, 67, 1332}; // Yellow, Pink, Blue, Red
+
         std::string generatedObjects = "";
         float currentX = 300.f;
         float groundY = 15.f;
-        int beatCounter = 0;
 
         addObj(generatedObjects, speedPortals[m_speedIndex], currentX - 60.f, groundY + 60.f);
-        addBeatTriggers(generatedObjects, currentX - 60.f, 0, rng);
+        addObj(generatedObjects, modePortals[startGamemode], currentX - 30.f, groundY + 60.f);
 
         bool isAuto = (m_difficulty == 0);
         bool isDemon = (m_difficulty >= 6 && m_difficulty <= 10);
@@ -270,49 +293,87 @@ protected:
         else if (isDemon) ceilingOffset = 180.f - (m_difficulty - 6) * 8.f;
         else if (isWaveSpam || isImpossible) ceilingOffset = 135.f;
 
-        for (int section = 0; section < m_sections; ++section) {
-            int mode = isWaveSpam ? 4 : static_cast<int>(rng() % 8);
+        bool inDual = false;
+        bool inMini = false;
 
+        for (int section = 0; section < m_sections; ++section) {
+            int mode = isWaveSpam ? 4 : (section == 0 ? startGamemode : static_cast<int>(rng() % 8));
+
+            // Dynamic Speed Portal on Demons / Flow Sync / Impossible
             if ((isDemon || isFlowSync || isImpossible) && section > 0 && section % 2 == 0) {
-                addObj(generatedObjects, speedPortals[2 + (rng() % 3)], currentX - 30.f, groundY + 90.f);
+                addObj(generatedObjects, speedPortals[2 + (rng() % 3)], currentX - 30.f, groundY + 95.f);
             }
 
-            int portals[] = {12, 13, 47, 111, 660, 745, 1331, 1933};
-            addObj(generatedObjects, portals[mode], currentX, groundY + 60.f);
+            // Size Portal (101 = Mini, 99 = Normal)
+            if (section > 0 && section % 3 == 0 && !isAuto) {
+                inMini = !inMini;
+                addObj(generatedObjects, inMini ? 101 : 99, currentX - 15.f, groundY + 95.f);
+            }
+
+            // Dual Portal (286 = Dual On, 287 = Dual Off) on Hard+ sections
+            if (m_difficulty >= 5 && section > 1 && section % 4 == 0) {
+                inDual = !inDual;
+                addObj(generatedObjects, inDual ? 286 : 287, currentX, groundY + 115.f);
+            }
+
+            // Gamemode Portal
+            addObj(generatedObjects, modePortals[mode], currentX, groundY + 60.f);
 
             for (int beat = 0; beat < 4; ++beat) {
                 float beatStartX = currentX;
                 float beatEndX = currentX + unitsPerBeat;
 
-                addBeatTriggers(generatedObjects, beatStartX, beatCounter++, rng);
-
                 for (float bx = beatStartX; bx < beatEndX; bx += 30.f) {
                     float yShift = (mode == 4 && (beat % 2 == 1)) ? 30.f : 0.f;
                     addObj(generatedObjects, 1, bx, groundY + yShift);
 
-                    if (mode == 1 || mode == 2 || mode == 3 || mode == 4 || mode == 6 || mode == 7) {
+                    if (mode == 1 || mode == 2 || mode == 3 || mode == 4 || mode == 6 || mode == 7 || inDual) {
                         float topY = (mode == 2) ? 150.f : (mode == 6 ? 180.f : ceilingOffset);
                         addObj(generatedObjects, 1, bx, groundY + topY + yShift);
                     }
                 }
 
+                // Rich Gameplay Mechanics per Mode & Difficulty
                 if (isAuto) {
-                    addObj(generatedObjects, 35, beatStartX, groundY + 20.f);
+                    int autoPad = allPads[beat % 4];
+                    addObj(generatedObjects, autoPad, beatStartX, groundY + 20.f);
                 } else if (mode == 0 || mode == 5) {
-                    addObj(generatedObjects, 8, beatStartX, groundY + 30.f);
-                    if (isDemon || isFlowSync || isImpossible) {
-                        addObj(generatedObjects, 36, beatStartX, groundY + 80.f);
+                    // Cube & Robot: Spikes, Slopes (ID 349), Breakable Blocks (ID 143), Orbs & Pads
+                    if (beat % 2 == 0) {
+                        addObj(generatedObjects, 8, beatStartX, groundY + 30.f);
+                        int orbID = isMemory ? 84 : allOrbs[rng() % 7];
+                        addObj(generatedObjects, orbID, beatStartX, groundY + 80.f);
+                    } else {
+                        addObj(generatedObjects, 349, beatStartX, groundY + 30.f); // Slope ramp
+                        addObj(generatedObjects, 143, beatStartX + 30.f, groundY + 60.f); // Breakable block
                     }
                 } else if (mode == 1 || mode == 3 || mode == 7) {
+                    // Ship, UFO, Swing: Gravity Portals (10 = Normal, 11 = Upside Down), Green/Black Orbs, Spikes
                     addObj(generatedObjects, 8, beatStartX, groundY + 30.f);
-                    if (mode == 7) addObj(generatedObjects, 1022, beatStartX + 30.f, groundY + (ceilingOffset / 2.f));
+                    if ((isDemon || isFlowSync) && beat == 2) {
+                        addObj(generatedObjects, (rng() % 2 == 0) ? 11 : 10, beatStartX + 15.f, groundY + 90.f);
+                    }
+                    if (mode == 7 || isFlowSync) {
+                        addObj(generatedObjects, 1022, beatStartX + 30.f, groundY + (ceilingOffset / 2.f));
+                    }
                 } else if (mode == 2 || mode == 6) {
+                    // Ball & Spider: Alternating floor/ceiling spikes + Blue Gravity Orbs + Pink Pads
                     bool bottom = (beat % 2 == 0);
                     float roofY = (mode == 2) ? 120.f : 150.f;
                     addObj(generatedObjects, 8, beatStartX, bottom ? groundY + 30.f : groundY + roofY, bottom ? 0.f : 180.f);
-                    if (isMemory) addObj(generatedObjects, 84, beatStartX + 30.f, groundY + 75.f);
-                } else if (mode == 4 && isImpossible) {
-                    addObj(generatedObjects, 8, beatStartX, groundY + 30.f);
+                    if (isDemon || isMemory || isFlowSync) {
+                        addObj(generatedObjects, 84, beatStartX + 30.f, groundY + 75.f);
+                    }
+                } else if (mode == 4) {
+                    // Wave: Slopes + tight spikes on Demons/Impossible
+                    if (isDemon || isImpossible) {
+                        addObj(generatedObjects, 8, beatStartX, groundY + 30.f);
+                    }
+                }
+
+                // Mirror Portal (45 = Mirror On, 46 = Mirror Off) on Memory Maze
+                if (isMemory && beat == 3 && section % 2 == 1) {
+                    addObj(generatedObjects, 45, beatEndX - 15.f, groundY + 75.f);
                 }
 
                 currentX = beatEndX;
@@ -320,14 +381,18 @@ protected:
             currentX += 30.f;
         }
 
+        // Reset Dual/Mirror at the end so the level finishes cleanly
+        if (inDual) addObj(generatedObjects, 287, currentX, groundY + 60.f);
+        if (isMemory) addObj(generatedObjects, 46, currentX + 30.f, groundY + 60.f);
+
         editor->createObjectsFromString(generatedObjects.c_str(), true, true);
         ui->updateButtons();
         this->onClose(nullptr);
 
         FLAlertLayer::create(
-            "Level & Triggers Built!",
-            fmt::format("Renamed level to: <cy>{}</c>\nSynced all 8 modes + triggers to <cg>{} BPM</c>!", editor->m_level->m_levelName, m_bpm),
-            "Awesome"
+            "Gameplay Generated!",
+            fmt::format("Name: <cy>{}</c>\nDesc: <cg>{}</c>", newName, rawDesc),
+            "Let's Play!"
         )->show();
     }
 
@@ -365,3 +430,4 @@ class $modify(MyEditorTool, EditorUI) {
         GeneratorPopup::create()->show();
     }
 };
+
