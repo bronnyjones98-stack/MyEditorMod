@@ -1,0 +1,17 @@
+{
+	"geode": "5.10.1",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "montrell33.myeditormod",
+	"name": "MyEditorMod",
+	"version": "v1.0.0",
+	"developer": "Montrell33",
+	"description": "",
+	"dependencies": {
+		"geode.node-ids": ">=v1.23.3"
+	}
+}
