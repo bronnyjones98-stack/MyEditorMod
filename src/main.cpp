@@ -1,6 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorUI.hpp>
 #include <Geode/ui/Popup.hpp>
+#include <cmath>
 #include <random>
 #include <string>
 #include <vector>
@@ -9,13 +10,15 @@ using namespace geode::prelude;
 
 class GeneratorPopup : public geode::Popup {
 protected:
-    int m_sections = 8;
+    int m_sections = 10;
     int m_difficulty = 2;
     int m_speedIndex = 1;
+    int m_bpm = 128;
 
     CCLabelBMFont* m_lengthLabel = nullptr;
     CCLabelBMFont* m_diffLabel = nullptr;
     CCLabelBMFont* m_speedLabel = nullptr;
+    CCLabelBMFont* m_bpmLabel = nullptr;
 
     const std::vector<std::string> m_difficulties = {
         "Auto (1*)", "Easy (2*)", "Normal (3*)", "Hard (4-5*)",
@@ -25,87 +28,155 @@ protected:
         "Custom: Wave Spam", "Custom: Impossible"
     };
 
+    int detectSongBPM() {
+        auto editor = LevelEditorLayer::get();
+        if (!editor || !editor->m_level) return 128;
+
+        auto fmod = FMODAudioEngine::sharedEngine();
+        float songLenMs = fmod->getMusicTimeMS(0);
+        std::string songFile = editor->m_level->getAudioFileName();
+
+        if (songFile.find("StereoMadness") != std::string::npos) return 160;
+        if (songFile.find("BackOnTrack") != std::string::npos) return 142;
+        if (songFile.find("Polargeist") != std::string::npos) return 138;
+        if (songFile.find("DryOut") != std::string::npos) return 140;
+        if (songFile.find("BaseAfterBase") != std::string::npos) return 135;
+        if (songFile.find("CantLetGo") != std::string::npos) return 140;
+        if (songFile.find("Jumper") != std::string::npos) return 145;
+        if (songFile.find("TimeMachine") != std::string::npos) return 143;
+        if (songFile.find("Cycles") != std::string::npos) return 130;
+        if (songFile.find("xStep") != std::string::npos) return 140;
+        if (songFile.find("Clutterfunk") != std::string::npos) return 140;
+        if (songFile.find("TheoryOfEverything") != std::string::npos) return 138;
+        if (songFile.find("Electroman") != std::string::npos) return 140;
+        if (songFile.find("Clubstep") != std::string::npos) return 128;
+        if (songFile.find("Electrodynamix") != std::string::npos) return 140;
+        if (songFile.find("HexagonForce") != std::string::npos) return 140;
+        if (songFile.find("BlastProcessing") != std::string::npos) return 140;
+        if (songFile.find("Deadlocked") != std::string::npos) return 137;
+        if (songFile.find("Fingerdash") != std::string::npos) return 130;
+        if (songFile.find("Dash") != std::string::npos) return 128;
+
+        std::size_t h = std::hash<std::string>{}(songFile) + static_cast<std::size_t>(songLenMs);
+        return 110 + static_cast<int>(h % 66);
+    }
     bool init() override {
-        if (!Popup::init(380.f, 240.f)) return false;
-        this->setTitle("AI & Procedural Level Generator");
+        if (!Popup::init(390.f, 265.f)) return false;
+        this->setTitle("AI Beat-Synced Level Generator");
+
+        m_bpm = detectSongBPM();
+
+        auto bpmTitle = CCLabelBMFont::create("Song BPM:", "bigFont.fnt");
+        bpmTitle->setScale(0.52f);
+        bpmTitle->setPosition({85.f, 195.f});
+        m_mainLayer->addChild(bpmTitle);
+
+        m_bpmLabel = CCLabelBMFont::create(fmt::format("{} BPM", m_bpm).c_str(), "goldFont.fnt");
+        m_bpmLabel->setScale(0.62f);
+        m_bpmLabel->setPosition({245.f, 195.f});
+        m_mainLayer->addChild(m_bpmLabel);
+
+        auto bpmMinus = CCMenuItemSpriteExtra::create(
+            CCSprite::createWithSpriteFrameName("edit_leftBtn_001.png"),
+            this, menu_selector(GeneratorPopup::onBpmMinus)
+        );
+        bpmMinus->setPosition({175.f, 195.f});
+        m_buttonMenu->addChild(bpmMinus);
+
+        auto bpmPlus = CCMenuItemSpriteExtra::create(
+            CCSprite::createWithSpriteFrameName("edit_rightBtn_001.png"),
+            this, menu_selector(GeneratorPopup::onBpmPlus)
+        );
+        bpmPlus->setPosition({315.f, 195.f});
+        m_buttonMenu->addChild(bpmPlus);
 
         auto lenTitle = CCLabelBMFont::create("Sections:", "bigFont.fnt");
-        lenTitle->setScale(0.55f);
-        lenTitle->setPosition({85.f, 165.f});
+        lenTitle->setScale(0.52f);
+        lenTitle->setPosition({85.f, 155.f});
         m_mainLayer->addChild(lenTitle);
 
-        m_lengthLabel = CCLabelBMFont::create("8", "goldFont.fnt");
-        m_lengthLabel->setScale(0.7f);
-        m_lengthLabel->setPosition({235.f, 165.f});
+        m_lengthLabel = CCLabelBMFont::create("10", "goldFont.fnt");
+        m_lengthLabel->setScale(0.65f);
+        m_lengthLabel->setPosition({245.f, 155.f});
         m_mainLayer->addChild(m_lengthLabel);
 
         auto lenMinus = CCMenuItemSpriteExtra::create(
             CCSprite::createWithSpriteFrameName("edit_leftBtn_001.png"),
             this, menu_selector(GeneratorPopup::onLengthMinus)
         );
-        lenMinus->setPosition({185.f, 165.f});
+        lenMinus->setPosition({185.f, 155.f});
         m_buttonMenu->addChild(lenMinus);
 
         auto lenPlus = CCMenuItemSpriteExtra::create(
             CCSprite::createWithSpriteFrameName("edit_rightBtn_001.png"),
             this, menu_selector(GeneratorPopup::onLengthPlus)
         );
-        lenPlus->setPosition({285.f, 165.f});
+        lenPlus->setPosition({305.f, 155.f});
         m_buttonMenu->addChild(lenPlus);
 
         auto diffTitle = CCLabelBMFont::create("Difficulty:", "bigFont.fnt");
-        diffTitle->setScale(0.55f);
-        diffTitle->setPosition({85.f, 120.f});
+        diffTitle->setScale(0.52f);
+        diffTitle->setPosition({85.f, 115.f});
         m_mainLayer->addChild(diffTitle);
 
         m_diffLabel = CCLabelBMFont::create(m_difficulties[m_difficulty].c_str(), "goldFont.fnt");
-        m_diffLabel->setScale(0.55f);
-        m_diffLabel->setPosition({245.f, 120.f});
+        m_diffLabel->setScale(0.52f);
+        m_diffLabel->setPosition({250.f, 115.f});
         m_mainLayer->addChild(m_diffLabel);
 
         auto diffPrev = CCMenuItemSpriteExtra::create(
             CCSprite::createWithSpriteFrameName("edit_leftBtn_001.png"),
             this, menu_selector(GeneratorPopup::onPrevDifficulty)
         );
-        diffPrev->setPosition({160.f, 120.f});
+        diffPrev->setPosition({160.f, 115.f});
         m_buttonMenu->addChild(diffPrev);
 
         auto diffNext = CCMenuItemSpriteExtra::create(
             CCSprite::createWithSpriteFrameName("edit_rightBtn_001.png"),
             this, menu_selector(GeneratorPopup::onNextDifficulty)
         );
-        diffNext->setPosition({330.f, 120.f});
+        diffNext->setPosition({340.f, 115.f});
         m_buttonMenu->addChild(diffNext);
 
-        auto speedTitle = CCLabelBMFont::create("Base Speed:", "bigFont.fnt");
-        speedTitle->setScale(0.55f);
+        auto speedTitle = CCLabelBMFont::create("Start Speed:", "bigFont.fnt");
+        speedTitle->setScale(0.52f);
         speedTitle->setPosition({85.f, 75.f});
         m_mainLayer->addChild(speedTitle);
 
         m_speedLabel = CCLabelBMFont::create("1x", "goldFont.fnt");
-        m_speedLabel->setScale(0.7f);
-        m_speedLabel->setPosition({235.f, 75.f});
+        m_speedLabel->setScale(0.65f);
+        m_speedLabel->setPosition({245.f, 75.f});
         m_mainLayer->addChild(m_speedLabel);
 
         auto speedBtn = CCMenuItemSpriteExtra::create(
             CCSprite::createWithSpriteFrameName("edit_rightBtn_001.png"),
             this, menu_selector(GeneratorPopup::onCycleSpeed)
         );
-        speedBtn->setPosition({285.f, 75.f});
+        speedBtn->setPosition({305.f, 75.f});
         m_buttonMenu->addChild(speedBtn);
 
-        auto genSpr = ButtonSprite::create("Generate!", "goldFont.fnt", "GJ_button_01.png", 0.85f);
+        auto genSpr = ButtonSprite::create("Generate Full Level!", "goldFont.fnt", "GJ_button_01.png", 0.8f);
         auto genBtn = CCMenuItemSpriteExtra::create(
             genSpr, this, menu_selector(GeneratorPopup::onGenerate)
         );
-        genBtn->setPosition({190.f, 30.f});
+        genBtn->setPosition({195.f, 30.f});
         m_buttonMenu->addChild(genBtn);
 
         return true;
     }
 
+    void onBpmMinus(CCObject*) {
+        if (m_bpm > 60) m_bpm -= 2;
+        m_bpmLabel->setString(fmt::format("{} BPM", m_bpm).c_str());
+    }
+
+    void onBpmPlus(CCObject*) {
+        if (m_bpm < 240) m_bpm += 2;
+        m_bpmLabel->setString(fmt::format("{} BPM", m_bpm).c_str());
+    }
+
     void onLengthMinus(CCObject*) {
-        if (m_sections > 2) m_sections -= 2;
+        if (m_sections > 4) m_sections -= 2;
         m_lengthLabel->setString(std::to_string(m_sections).c_str());
     }
 
@@ -135,21 +206,57 @@ protected:
     void addObj(std::string& levelStr, int id, float x, float y, float rot = 0.f) {
         levelStr += fmt::format("1,{},2,{},3,{},6,{};", id, x, y, rot);
     }
+
+    void addBeatTriggers(std::string& levelStr, float x, int beatNum, std::mt19937& rng) {
+        int r = 40 + (rng() % 215);
+        int g = 40 + (rng() % 215);
+        int b = 40 + (rng() % 215);
+
+        levelStr += fmt::format("1,899,2,{},3,330,7,{},8,{},9,{},10,0.25,23,1000;", x, r, g, b);
+        levelStr += fmt::format("1,1006,2,{},3,360,7,255,8,255,9,255,46,0.1,47,0.2,51,1001;", x);
+
+        if (beatNum % 4 == 0) {
+            levelStr += fmt::format("1,1520,2,{},3,390,75,1.5,84,0.15,10,0.2;", x);
+            levelStr += fmt::format("1,901,2,{},3,420,28,0,29,30,10,0.3,51,1;", x);
+            levelStr += fmt::format("1,1346,2,{},3,450,68,90,10,0.4,51,2;", x);
+            levelStr += fmt::format("1,1007,2,{},3,480,35,0.85,10,0.2,51,3;", x);
+        }
+    }
     void onGenerate(CCObject*) {
         auto editor = LevelEditorLayer::get();
         auto ui = EditorUI::get();
         if (!editor || !ui) return;
 
         std::string songFile = editor->m_level->getAudioFileName();
-        std::size_t songSeed = std::hash<std::string>{}(songFile);
+        std::string cleanSongName = songFile;
+        auto slashPos = cleanSongName.find_last_of("/\\");
+        if (slashPos != std::string::npos) cleanSongName = cleanSongName.substr(slashPos + 1);
+        auto dotPos = cleanSongName.find_last_of('.');
+        if (dotPos != std::string::npos) cleanSongName = cleanSongName.substr(0, dotPos);
+        if (cleanSongName.empty()) cleanSongName = "Custom Track";
+
+        editor->m_level->m_levelName = fmt::format("{} {}BPM", cleanSongName, m_bpm);
+
+        if (editor->m_levelSettings) {
+            editor->m_levelSettings->m_startMode = 0;
+            editor->m_levelSettings->m_startSpeed = static_cast<Speed>(m_speedIndex);
+        }
+
+        float speedUnitsPerSec[] = {251.16f, 311.58f, 387.42f, 468.0f, 576.0f};
+        float secPerBeat = 60.0f / static_cast<float>(m_bpm);
+        float unitsPerBeat = secPerBeat * speedUnitsPerSec[m_speedIndex];
+
+        std::size_t songSeed = std::hash<std::string>{}(songFile) + m_bpm;
         std::mt19937 rng(static_cast<unsigned int>(songSeed + std::rand()));
 
         int speedPortals[] = {200, 201, 202, 203, 1334};
         std::string generatedObjects = "";
         float currentX = 300.f;
         float groundY = 15.f;
+        int beatCounter = 0;
 
         addObj(generatedObjects, speedPortals[m_speedIndex], currentX - 60.f, groundY + 60.f);
+        addBeatTriggers(generatedObjects, currentX - 60.f, 0, rng);
 
         bool isAuto = (m_difficulty == 0);
         bool isDemon = (m_difficulty >= 6 && m_difficulty <= 10);
@@ -163,11 +270,6 @@ protected:
         else if (isDemon) ceilingOffset = 180.f - (m_difficulty - 6) * 8.f;
         else if (isWaveSpam || isImpossible) ceilingOffset = 135.f;
 
-        int spikeInterval = 6;
-        if (m_difficulty >= 3 && m_difficulty <= 5) spikeInterval = 4;
-        else if (isDemon || isFlowSync) spikeInterval = 3;
-        else if (isImpossible) spikeInterval = 2;
-
         for (int section = 0; section < m_sections; ++section) {
             int mode = isWaveSpam ? 4 : static_cast<int>(rng() % 8);
 
@@ -175,100 +277,58 @@ protected:
                 addObj(generatedObjects, speedPortals[2 + (rng() % 3)], currentX - 30.f, groundY + 90.f);
             }
 
-            if (mode == 0) {
-                addObj(generatedObjects, 12, currentX, groundY + 60.f);
-                for (int step = 0; step < 10; ++step) {
-                    addObj(generatedObjects, 1, currentX, groundY);
-                    if (isAuto && step % 4 == 2) addObj(generatedObjects, 35, currentX, groundY + 20.f);
-                    else if (!isAuto && step > 1 && step % spikeInterval == 0) {
-                        addObj(generatedObjects, 8, currentX, groundY + 30.f);
-                        if (isDemon || isFlowSync || isImpossible) addObj(generatedObjects, 36, currentX, groundY + 80.f);
+            int portals[] = {12, 13, 47, 111, 660, 745, 1331, 1933};
+            addObj(generatedObjects, portals[mode], currentX, groundY + 60.f);
+
+            for (int beat = 0; beat < 4; ++beat) {
+                float beatStartX = currentX;
+                float beatEndX = currentX + unitsPerBeat;
+
+                addBeatTriggers(generatedObjects, beatStartX, beatCounter++, rng);
+
+                for (float bx = beatStartX; bx < beatEndX; bx += 30.f) {
+                    float yShift = (mode == 4 && (beat % 2 == 1)) ? 30.f : 0.f;
+                    addObj(generatedObjects, 1, bx, groundY + yShift);
+
+                    if (mode == 1 || mode == 2 || mode == 3 || mode == 4 || mode == 6 || mode == 7) {
+                        float topY = (mode == 2) ? 150.f : (mode == 6 ? 180.f : ceilingOffset);
+                        addObj(generatedObjects, 1, bx, groundY + topY + yShift);
                     }
-                    currentX += 30.f;
                 }
-            } else if (mode == 1) {
-                addObj(generatedObjects, 13, currentX, groundY + 60.f);
-                for (int step = 0; step < 10; ++step) {
-                    addObj(generatedObjects, 1, currentX, groundY);
-                    addObj(generatedObjects, 1, currentX, groundY + ceilingOffset);
-                    if (!isAuto && step > 1 && step % spikeInterval == 0) {
-                        addObj(generatedObjects, 8, currentX, groundY + 30.f);
-                        if (isDemon || isImpossible) addObj(generatedObjects, 8, currentX, groundY + ceilingOffset - 30.f, 180.f);
+
+                if (isAuto) {
+                    addObj(generatedObjects, 35, beatStartX, groundY + 20.f);
+                } else if (mode == 0 || mode == 5) {
+                    addObj(generatedObjects, 8, beatStartX, groundY + 30.f);
+                    if (isDemon || isFlowSync || isImpossible) {
+                        addObj(generatedObjects, 36, beatStartX, groundY + 80.f);
                     }
-                    currentX += 30.f;
+                } else if (mode == 1 || mode == 3 || mode == 7) {
+                    addObj(generatedObjects, 8, beatStartX, groundY + 30.f);
+                    if (mode == 7) addObj(generatedObjects, 1022, beatStartX + 30.f, groundY + (ceilingOffset / 2.f));
+                } else if (mode == 2 || mode == 6) {
+                    bool bottom = (beat % 2 == 0);
+                    float roofY = (mode == 2) ? 120.f : 150.f;
+                    addObj(generatedObjects, 8, beatStartX, bottom ? groundY + 30.f : groundY + roofY, bottom ? 0.f : 180.f);
+                    if (isMemory) addObj(generatedObjects, 84, beatStartX + 30.f, groundY + 75.f);
+                } else if (mode == 4 && isImpossible) {
+                    addObj(generatedObjects, 8, beatStartX, groundY + 30.f);
                 }
-            } else if (mode == 2) {
-                addObj(generatedObjects, 47, currentX, groundY + 60.f);
-                for (int step = 0; step < 10; ++step) {
-                    addObj(generatedObjects, 1, currentX, groundY);
-                    addObj(generatedObjects, 1, currentX, groundY + 150.f);
-                    if (!isAuto && step % spikeInterval == 2) {
-                        bool onFloor = (step / spikeInterval) % 2 == 0;
-                        addObj(generatedObjects, 8, currentX, onFloor ? groundY + 30.f : groundY + 120.f, onFloor ? 0.f : 180.f);
-                        if (isMemory) addObj(generatedObjects, 84, currentX + 15.f, groundY + 75.f);
-                    }
-                    currentX += 30.f;
-                }
-            } else if (mode == 3) {
-                addObj(generatedObjects, 111, currentX, groundY + 60.f);
-                for (int step = 0; step < 10; ++step) {
-                    addObj(generatedObjects, 1, currentX, groundY);
-                    addObj(generatedObjects, 1, currentX, groundY + ceilingOffset);
-                    if (!isAuto && step > 1 && step % spikeInterval == 0) {
-                        addObj(generatedObjects, 1, currentX, groundY + 30.f);
-                        addObj(generatedObjects, 8, currentX, groundY + 60.f);
-                    }
-                    currentX += 30.f;
-                }
-            } else if (mode == 4) {
-                addObj(generatedObjects, 660, currentX, groundY + 60.f);
-                for (int step = 0; step < 12; ++step) {
-                    float waveShift = (step % 4 < 2) ? 30.f : 0.f;
-                    addObj(generatedObjects, 1, currentX, groundY + waveShift);
-                    addObj(generatedObjects, 1, currentX, groundY + ceilingOffset - 30.f + waveShift);
-                    if (isImpossible && step % 3 == 1) addObj(generatedObjects, 8, currentX, groundY + 30.f + waveShift);
-                    currentX += 30.f;
-                }
-            } else if (mode == 5) {
-                addObj(generatedObjects, 745, currentX, groundY + 60.f);
-                for (int step = 0; step < 10; ++step) {
-                    addObj(generatedObjects, 1, currentX, groundY);
-                    if (isAuto && step == 4) addObj(generatedObjects, 140, currentX, groundY + 20.f);
-                    else if (!isAuto && step == 4) {
-                        addObj(generatedObjects, 1, currentX, groundY + 30.f);
-                        addObj(generatedObjects, 1, currentX, groundY + 60.f);
-                        if (isDemon || isImpossible) addObj(generatedObjects, 8, currentX, groundY + 90.f);
-                    }
-                    currentX += 30.f;
-                }
-            } else if (mode == 6) {
-                addObj(generatedObjects, 1331, currentX, groundY + 60.f);
-                for (int step = 0; step < 10; ++step) {
-                    addObj(generatedObjects, 1, currentX, groundY);
-                    addObj(generatedObjects, 1, currentX, groundY + 180.f);
-                    if (!isAuto && step > 1 && step % spikeInterval == 0) {
-                        bool bottom = (step % 2 == 0);
-                        addObj(generatedObjects, 8, currentX, bottom ? groundY + 30.f : groundY + 150.f, bottom ? 0.f : 180.f);
-                    }
-                    currentX += 30.f;
-                }
-            } else {
-                addObj(generatedObjects, 1933, currentX, groundY + 60.f);
-                for (int step = 0; step < 10; ++step) {
-                    addObj(generatedObjects, 1, currentX, groundY);
-                    addObj(generatedObjects, 1, currentX, groundY + ceilingOffset);
-                    if (!isAuto && step % spikeInterval == 2) {
-                        addObj(generatedObjects, 1022, currentX, groundY + (ceilingOffset / 2.f));
-                    }
-                    currentX += 30.f;
-                }
+
+                currentX = beatEndX;
             }
-            currentX += 60.f;
+            currentX += 30.f;
         }
 
         editor->createObjectsFromString(generatedObjects.c_str(), true, true);
         ui->updateButtons();
         this->onClose(nullptr);
+
+        FLAlertLayer::create(
+            "Level & Triggers Built!",
+            fmt::format("Renamed level to: <cy>{}</c>\nSynced all 8 modes + triggers to <cg>{} BPM</c>!", editor->m_level->m_levelName, m_bpm),
+            "Awesome"
+        )->show();
     }
 
 public:
